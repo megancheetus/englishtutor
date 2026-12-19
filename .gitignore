@@ -1,0 +1,19 @@
+# Credenciais: nunca publicar
+.env
+.env.*
+!.env.example
+
+# Configurações locais (/config e /nome; podem ter IDs do Discord)
+settings.json
+
+# Dependências e modelos baixados
+node_modules/
+.cache/
+
+# whisper.cpp é um repositório próprio e grande (usado só pelo transcritor)
+whisper.cpp/
+
+# Python e logs
+__pycache__/
+*.pyc
+*.log

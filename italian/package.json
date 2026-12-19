@@ -1,0 +1,11 @@
+{
+  "name": "italian",
+  "version": "1.0.0",
+  "description": "Bot de Discord para praticar conversação em italiano por voz",
+  "main": "src/index.js",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/index.js"
+  }
+}

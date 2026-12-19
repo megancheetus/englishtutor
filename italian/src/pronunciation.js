@@ -1,0 +1,155 @@
+// Avaliação de pronúncia: compara os sons que você falou com a pronúncia esperada de cada palavra.
+//  - O que você falou: modelo wav2vec2 que reconhece fonemas (sons), não palavras.
+//  - O esperado: pronúncia italiana de cada palavra, gerada pelas regras de g2p.js.
+import fs from 'node:fs';
+import path from 'node:path';
+import { AutoModelForCTC, AutoProcessor } from '@huggingface/transformers';
+import { ROOT, config } from './config.js';
+import { italianToIpa } from './g2p.js';
+
+const REPO = 'onnx-community/wav2vec2-lv-60-espeak-cv-ft-ONNX';
+const VOCAB_FILE = path.join(ROOT, '.cache', 'phoneme-vocab.json');
+
+let model;
+let processor;
+let idToToken;
+
+// Diferenças que não avaliamos, porque as regras do g2p.js não sabem prever ou o modelo não distingue bem:
+// vogal aberta/fechada (è/é, ò/ó), tipos de "r", e sons longos (ː e consoantes dobradas, tratados à parte).
+const NORMALIZE = {
+  ɛ: ['e'], ɔ: ['o'], ɾ: ['r'], ɐ: ['a'], ä: ['a'], 'e̞': ['e'], 'o̞': ['o'], ɫ: ['l'], ʔ: [],
+  dz: ['d', 'z'], ŋ: ['n'],
+};
+const normalize = (tokens) => {
+  const out = [];
+  for (const raw of tokens) {
+    const t = raw.replace(/ː/g, '');
+    for (const p of NORMALIZE[t] ?? [t]) if (p && p !== out.at(-1)) out.push(p); // "tt" -> "t"
+  }
+  return out;
+};
+
+// Palavras curtas que na fala normal são átonas e quase engolidas. Não avaliamos.
+const FUNCTION_WORDS = new Set(
+  "il lo la l' i gli le un uno una un' di a da in con su per e ed o ma se che non mi ti si ci vi ne del della al alla nel nella".split(' '),
+);
+
+async function loadVocab() {
+  if (!fs.existsSync(VOCAB_FILE)) {
+    const res = await fetch(`https://huggingface.co/${REPO}/resolve/main/vocab.json`);
+    if (!res.ok) throw new Error(`não consegui baixar o vocabulário de fonemas (${res.status})`);
+    fs.mkdirSync(path.dirname(VOCAB_FILE), { recursive: true });
+    fs.writeFileSync(VOCAB_FILE, await res.text());
+  }
+  return JSON.parse(fs.readFileSync(VOCAB_FILE, 'utf8'));
+}
+
+export const isPronunciationLoaded = () => Boolean(model);
+
+export async function loadPronunciation() {
+  if (model) return;
+  console.log('[Pronúncia] Carregando o modelo de fonemas (na primeira vez ele é baixado)...');
+  const vocab = await loadVocab();
+  idToToken = Object.fromEntries(Object.entries(vocab).map(([token, id]) => [id, token]));
+  processor = await AutoProcessor.from_pretrained(REPO);
+  if (config.phonemeDevice === 'dml') {
+    try {
+      model = await AutoModelForCTC.from_pretrained(REPO, { device: 'dml', dtype: 'fp32' });
+    } catch (err) {
+      console.warn(`[Pronúncia] Placa de vídeo indisponível (${err.message.split('\n')[0]}). Usando o processador.`);
+    }
+  }
+  model ??= await AutoModelForCTC.from_pretrained(REPO, { device: 'cpu', dtype: 'fp32' });
+  console.log('[Pronúncia] Pronto.');
+}
+
+/** Sons reconhecidos no áudio (decodificação CTC gulosa). */
+async function recognizePhonemes(audio16k) {
+  const inputs = await processor(audio16k);
+  const { logits } = await model(inputs);
+  const [, frames, size] = logits.dims;
+  const data = logits.data;
+  const out = [];
+  let previous = -1;
+  for (let f = 0; f < frames; f++) {
+    let best = 0;
+    let bestValue = -Infinity;
+    for (let v = 0; v < size; v++) {
+      const x = data[f * size + v];
+      if (x > bestValue) {
+        bestValue = x;
+        best = v;
+      }
+    }
+    const token = idToToken[best];
+    if (best !== previous && token && !token.startsWith('<')) out.push(token);
+    previous = best;
+  }
+  return normalize(out);
+}
+
+/** Alinhamento de Levenshtein entre o esperado e o ouvido. */
+function align(expected, heard) {
+  const n = expected.length;
+  const m = heard.length;
+  const d = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) {
+      const sub = d[i - 1][j - 1] + (expected[i - 1].p === heard[j - 1] ? 0 : 1);
+      d[i][j] = Math.min(sub, d[i - 1][j] + 1, d[i][j - 1] + 1);
+    }
+  }
+  const ops = [];
+  let i = n;
+  let j = m;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && d[i][j] === d[i - 1][j - 1] + (expected[i - 1].p === heard[j - 1] ? 0 : 1)) {
+      ops.push({ type: expected[i - 1].p === heard[j - 1] ? 'ok' : 'sub', exp: expected[i - 1], heard: heard[j - 1] });
+      i--;
+      j--;
+    } else if (i > 0 && d[i][j] === d[i - 1][j] + 1) {
+      ops.push({ type: 'del', exp: expected[i - 1] });
+      i--;
+    } else {
+      ops.push({ type: 'ins', heard: heard[j - 1] });
+      j--;
+    }
+  }
+  return ops.reverse();
+}
+
+/**
+ * Analisa uma frase falada.
+ * Devolve { accuracy, words: [{ word, expected, heard, errors }] } só com as palavras que tiveram diferença.
+ */
+export async function analyzePronunciation(audio16k, text) {
+  const words = italianToIpa(text).words.slice(0, 60);
+  if (!words.length) return null;
+
+  const expected = [];
+  const perWord = [];
+  for (const [w, { word, phones: raw }] of words.entries()) {
+    const phones = normalize(raw);
+    perWord.push({ word, expected: phones.join(''), heard: '', errors: 0, size: phones.length });
+    for (const p of phones) expected.push({ p, w });
+  }
+  const heard = await recognizePhonemes(audio16k);
+
+  let lastWord = 0;
+  let correct = 0;
+  for (const op of align(expected, heard)) {
+    const w = op.exp ? op.exp.w : lastWord; // som a mais conta para a palavra anterior (ex.: "testi")
+    if (op.exp) lastWord = op.exp.w;
+    if (op.type === 'ok' || FUNCTION_WORDS.has(perWord[w].word)) {
+      if (op.exp) correct++;
+    } else {
+      perWord[w].errors++;
+    }
+    if (op.heard) perWord[w].heard += op.heard;
+  }
+
+  return {
+    accuracy: expected.length ? correct / expected.length : 1,
+    words: perWord.filter((x) => x.errors > 0).map(({ word, expected: e, heard: h, errors }) => ({ word, expected: e, heard: h || '(nada)', errors })),
+  };
+}
