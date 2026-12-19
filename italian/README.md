@@ -1,4 +1,4 @@
-# Italian Practice Bot
+# Italian Tutor: versão em italiano do bot
 
 Versão em **italiano** do bot de conversação. Funciona igual à versão em inglês: entra na sua call, conversa com você por voz e, no fim, manda um relatório de correções (em português) no chat.
 
@@ -31,7 +31,37 @@ Se quiser mudar alguma variável só no italiano (por exemplo `TTS_VOICE=im_nico
 
 ## Como usar
 
-Os comandos são os mesmos da versão em inglês: `/join` (com `nivel` e `tema`), `/config`, `/feedback` e `/leave`. Em `/config voz:` aparecem as vozes Sara e Nicola. O modo em grupo (`/config grupo:True`), a palavra de ativação (`/config ativacao:`, padrão **Marquinhos**) e o `/nome` também funcionam aqui e ficam salvos separados do inglês. Veja como eles funcionam no README principal.
+Os comandos são os mesmos da versão em inglês:
+
+| Comando | O que faz |
+|---|---|
+| `/join` | O bot entra na sua call e cumprimenta em italiano. Opções: `nivel` e `tema` (por exemplo "al ristorante"). |
+| `/feedback` | Manda o relatório de correções até agora, sem sair da call. |
+| `/leave` | Encerra a conversa e manda o relatório. |
+| `/config` | Mostra ou muda as configurações. Em `voz:` aparecem Sara e Nicola. |
+| `/nome` | Define como o bot fala o seu nome no modo em grupo. |
+
+As configurações desta versão ficam em `italian/settings.json`, separadas das do inglês. Mudar a voz ou ligar o modo em grupo aqui não muda nada na versão em inglês, e vice-versa.
+
+### Modo em grupo
+
+Funciona igual ao do inglês (veja o [README principal](../README.md#modo-em-grupo)):
+
+1. `/config grupo:True` (vale a partir do próximo `/join`).
+2. Todos entram na call e alguém dá `/join`. O bot cumprimenta cada um pelo nome.
+3. Para falar com o bot, chame-o pelo nome em qualquer parte da frase: *"Marquinhos, come stai?"* ou *"Cosa ne pensi, Marquinhos?"*.
+
+- O bot escuta todos, mas só responde quando é chamado. O resto, inclusive a conversa entre vocês em português, fica anotado como contexto e entra no relatório.
+- Depois de chamar o bot, as suas próximas falas com menos de 8 segundos de intervalo também recebem resposta, para não perder uma frase cortada por uma pausa.
+- `/nome pronuncia:` ajusta como a voz italiana fala o seu nome. Se o bot estiver na call, ele pergunta na hora: *"Ciao Jean! Si pronuncia così il tuo nome?"*.
+- O relatório sai separado por pessoa.
+- Para trocar o nome do bot: `/config ativacao:` (o padrão é **Marquinhos**; `nenhuma` faz ele responder a todas as falas).
+
+## Limitações
+
+- **Sílaba tônica:** algumas palavras sem acento escrito podem sair com a tônica no lugar errado (veja acima como corrigir).
+- **Vogais abertas e fechadas:** a voz não diferencia *é* de *e* fechado nem *ò* de *o* fechado quando a palavra não tem acento escrito. Isso quase nunca atrapalha a compreensão.
+- **Testes:** esta versão passou nos testes com áudio gerado (a voz do bot transcrita pelo Whisper, com 90 a 100% dos sons certos), mas ainda foi pouco usada em calls de verdade. Se algo sair estranho, compare com a versão em inglês, que já foi testada em grupo.
 
 ## Arquivos
 
@@ -42,4 +72,5 @@ Os comandos são os mesmos da versão em inglês: `/join` (com `nivel` e `tema`)
 | `src/stt.js` | Whisper escolhendo entre italiano e português. |
 | `src/tutor.js` | Instruções do parceiro de conversa e do relatório, voltadas para o italiano. |
 | `src/pronunciation.js` | Compara os sons ouvidos com a pronúncia italiana esperada. |
+| `src/wakeword.js` | Reconhece a palavra de ativação (igual ao do inglês). |
 | Os outros | Iguais aos da versão em inglês. |

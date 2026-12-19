@@ -1,8 +1,8 @@
-# English Tutor: bot de Discord para praticar inglês por voz
+# English Tutor: bot de Discord para praticar inglês (e italiano) por voz
 
-Um bot de Discord que entra na sua call e conversa com você em inglês por voz. No fim da conversa, ele manda no chat um relatório com as suas correções. Dá para praticar sozinho ou em grupo com os amigos.
+Um bot de Discord que entra na sua call e conversa com você em inglês, ou em italiano, por voz. No fim da conversa, ele manda no chat um relatório com as suas correções. Dá para praticar sozinho ou em grupo com os amigos.
 
-> 🇮🇹 Existe também uma versão para praticar **italiano** na pasta [`italian/`](italian/README.md). As duas usam o mesmo bot do Discord, então ligue só uma por vez.
+> 🇮🇹 Também dá para praticar **italiano**: a versão fica na pasta [`italian/`](italian/README.md). Veja a seção [Versão em italiano](#versão-em-italiano).
 
 ```
 Você fala → Whisper (local) → Claude Haiku 5.5 (API) → Kokoro (local) → bot fala na call
@@ -11,6 +11,7 @@ Você fala → Whisper (local) → Claude Haiku 5.5 (API) → Kokoro (local) →
 
 - **Esqueceu uma palavra?** Pergunte em português, por exemplo: *"Não lembro como fala 'na verdade' em inglês"*. O bot responde com a expressão em inglês e um exemplo, e a conversa continua.
 - **Pronúncia:** um segundo modelo reconhece os sons que você falou e compara com a pronúncia americana de cada palavra. Os erros mais claros (como "tink" em vez de "think" ou o "i" extra em "testi") aparecem no relatório, com dicas de como corrigir. É uma avaliação automática: serve de guia, não substitui um professor.
+- **Italiano:** a mesma experiência em italiano, com vozes italianas e relatório voltado para os erros de brasileiros.
 - **Modo em grupo:** o bot conversa com todos na call, responde quando alguém o chama pelo nome ("Marquinhos, ...") e manda um relatório separado por pessoa.
 - **Custo:** a transcrição e a voz rodam no seu PC, sem custo. A conversa usa o Claude Haiku 5.5, que custa por volta de US$ 0,01 a 0,02 por conversa de 20 minutos.
 
@@ -112,6 +113,30 @@ Dica: no modo em grupo, deixe `interromper` desligado. Senão, qualquer barulho 
 
 Dá para mudar várias opções de uma vez. As mudanças ficam salvas no arquivo `settings.json`, que tem prioridade sobre o `.env`. Elas valem para todos os servidores em que o bot está, e qualquer pessoa do servidor pode usar o `/config`.
 
+## Versão em italiano
+
+A pasta [`italian/`](italian/README.md) tem o mesmo bot, só que em italiano. Ela tem tudo da versão em inglês: conversa por voz, perguntas em português, relatório, pronúncia, modo em grupo com o "Marquinhos", `/nome` e continuação da frase.
+
+**Como ligar:**
+
+1. Configure a versão em inglês primeiro (passos 1 a 3). A versão italiana usa o mesmo `.env` e o mesmo `node_modules`, então não precisa de outro `npm install`.
+2. Feche o bot em inglês, se estiver ligado. **Ligue só uma versão por vez**, porque as duas usam o mesmo bot do Discord.
+3. Dê dois cliques em `italian/iniciar-bot.bat` (ou rode `npm start` dentro da pasta `italian`).
+
+Ao ligar, cada versão registra os comandos dela no Discord. Para trocar de idioma, basta fechar uma versão e abrir a outra.
+
+**O que muda:**
+
+| | Inglês | Italiano |
+|---|---|---|
+| Vozes | 10 (americanas e britânicas) | Sara (`if_sara`, padrão) e Nicola (`im_nicola`) |
+| Idiomas que o Whisper reconhece | inglês e português | italiano e português |
+| Modelo do Whisper | qualquer um (`.en` só entende inglês) | precisa ser multilíngue (`whisper-small` ou `whisper-base`) |
+| Pronúncia comparada com | dicionário de pronúncia americana | regras de pronúncia do italiano (`italian/src/g2p.js`) |
+| Configurações (`/config`, `/nome`) | `settings.json` | `italian/settings.json` (separadas) |
+
+O Kokoro, programa de voz, tem vozes italianas, mas só sabe converter texto em inglês para sons. Por isso a versão italiana tem um conversor próprio (`italian/src/g2p.js`), que aplica as regras de pronúncia do italiano: *c/g* antes de *e/i*, *gli*, *gn*, *sc*, consoantes dobradas e sílaba tônica. Ele erra a tônica de algumas palavras sem acento escrito. Quando você encontrar uma, é só incluí-la na lista `ANTEPENULT` do arquivo. Mais detalhes no [README da versão italiana](italian/README.md).
+
 ## Ajustes avançados (no `.env`, exigem reiniciar o bot)
 
 | Variável | Padrão | Para que serve |
@@ -145,6 +170,7 @@ O terminal mostra o tempo, quem falou e o custo de cada turno. O relatório do `
 - **Ruído:** microfones com som de fundo geram falas vazias, que são descartadas. A supressão de ruído do Discord (Krisp) ajuda.
 - **Pronúncia:** quando o áudio está ruim ou a frase é muito curta, a avaliação de pronúncia fica pouco confiável. O relatório tem instruções para ignorar esses casos.
 - **Um bot, uma versão por vez:** a versão em inglês e a italiana usam o mesmo token, então não podem ficar ligadas juntas.
+- **Tônica no italiano:** a versão italiana pode pôr a sílaba tônica no lugar errado em algumas palavras sem acento escrito (veja acima).
 
 ## Estrutura do projeto
 
@@ -159,7 +185,7 @@ O terminal mostra o tempo, quem falou e o custo de cada turno. O relatório do `
 | `src/wakeword.js` | Reconhecimento da palavra de ativação ("Marquinhos"). |
 | `src/settings.js`, `src/config.js` | Configurações (`.env` e `settings.json`). |
 | `src/audio.js`, `src/cost.js` | Conversão de áudio e cálculo do custo. |
-| `italian/` | Versão em italiano (veja o [README dela](italian/README.md)). |
+| `italian/` | Versão em italiano: mesma estrutura do `src/`, mais o `italian/src/g2p.js` (conversor de texto italiano em sons). |
 | `transcrever_audio.py` | Programa separado para transcrever arquivos de áudio (veja abaixo). |
 
 ## Extra: transcritor de arquivos de áudio
